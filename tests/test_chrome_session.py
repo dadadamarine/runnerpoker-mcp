@@ -42,6 +42,25 @@ def test_log_record_split_across_blocks_is_reassembled():
     assert records[local_storage_key(ORIGIN, "largeValue")] == b"\x01" + b"y" * 40000
 
 
+def test_corrupt_committed_log_record_fails_instead_of_reviving_older_values(user_data):
+    log = next((user_data / "Profile 1/Local Storage/leveldb").glob("*.log"))
+    data = bytearray(log.read_bytes())
+    data[20] ^= 0xFF  # inside the first batch, which later records follow
+    log.write_bytes(bytes(data))
+    with pytest.raises(leveldb.LevelDbError, match="checksum"):
+        leveldb.read_live_records(log.parent)
+
+
+def test_corrupt_manifest_fails(user_data):
+    directory = user_data / "Profile 1/Local Storage/leveldb"
+    manifest = next(directory.glob("MANIFEST-*"))
+    data = bytearray(manifest.read_bytes())
+    data[10] ^= 0xFF
+    manifest.write_bytes(bytes(data))
+    with pytest.raises(leveldb.LevelDbError):
+        leveldb.read_live_records(directory)
+
+
 def test_current_must_name_a_manifest(user_data):
     directory = user_data / "Profile 1/Local Storage/leveldb"
     (directory / "CURRENT").write_text("not-a-manifest\n")

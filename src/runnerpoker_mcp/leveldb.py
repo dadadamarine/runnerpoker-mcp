@@ -143,8 +143,8 @@ def read_log_records(data: bytes) -> dict[bytes, Record]:
 
 
 def read_log_payloads(data: bytes) -> list[bytes]:
-    """Reassemble log records. A torn or corrupt fragment drops only its own record,
-    the same recovery LevelDB applies when it reopens a log a crash left behind."""
+    """Reassemble log records. Only a torn final write is dropped; any other damage fails,
+    because skipping a record could surface an older token in place of a newer state."""
     payloads: list[bytes] = []
     pending: bytearray | None = None
     position = 0
@@ -161,18 +161,20 @@ def read_log_payloads(data: bytes) -> list[bytes]:
         if kind == 0 and length == 0:
             position += block_left  # preallocated zeros
             continue
-        if end > len(data) or length > block_left - LOG_HEADER_BYTES:
+        if end > len(data):
             break  # the writer had not finished this record
+        if length > block_left - LOG_HEADER_BYTES:
+            raise LevelDbError("Log record runs past its block.")
         if unmask_crc(checksum) != crc32c(data[position + 6 : end]):
-            pending = None
-            position += block_left
-            continue
+            if any(data[end:]):
+                # Skipping a committed record could hide a newer value or a deletion.
+                raise LevelDbError("Log record checksum does not match.")
+            break  # torn final write
         fragment = data[start:end]
         position = end
-        if kind == FULL:
+        if kind == FULL and pending is None:
             payloads.append(fragment)
-            pending = None
-        elif kind == FIRST:
+        elif kind == FIRST and pending is None:
             pending = bytearray(fragment)
         elif kind == MIDDLE and pending is not None:
             pending += fragment
@@ -180,7 +182,7 @@ def read_log_payloads(data: bytes) -> list[bytes]:
             payloads.append(bytes(pending + fragment))
             pending = None
         else:
-            pending = None
+            raise LevelDbError("Log record fragments are out of order.")
     return payloads
 
 
