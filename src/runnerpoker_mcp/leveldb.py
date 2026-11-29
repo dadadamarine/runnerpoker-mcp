@@ -143,8 +143,8 @@ def read_log_records(data: bytes) -> dict[bytes, Record]:
 
 
 def read_log_payloads(data: bytes) -> list[bytes]:
-    """Reassemble log records. Only a torn final write is dropped; any other damage fails,
-    because skipping a record could surface an older token in place of a newer state."""
+    """Reassemble log records. Only a final record the file ends inside is dropped; any
+    other damage fails, because skipping a record could surface an older token."""
     payloads: list[bytes] = []
     pending: bytearray | None = None
     position = 0
@@ -166,10 +166,8 @@ def read_log_payloads(data: bytes) -> list[bytes]:
         if length > block_left - LOG_HEADER_BYTES:
             raise LevelDbError("Log record runs past its block.")
         if unmask_crc(checksum) != crc32c(data[position + 6 : end]):
-            if any(data[end:]):
-                # Skipping a committed record could hide a newer value or a deletion.
-                raise LevelDbError("Log record checksum does not match.")
-            break  # torn final write
+            # Skipping a complete record could hide a newer value or a deletion.
+            raise LevelDbError("Log record checksum does not match.")
         fragment = data[start:end]
         position = end
         if kind == FULL and pending is None:

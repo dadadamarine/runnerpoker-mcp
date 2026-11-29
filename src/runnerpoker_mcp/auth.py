@@ -74,14 +74,15 @@ def main() -> None:
 
 
 def import_chrome_session() -> None:
-    """Save the Chrome session, then confirm RunnerPoker accepts it with one small read."""
+    """Confirm RunnerPoker accepts the Chrome session with one small read, then save it."""
     from . import client
     from .chrome_session import import_from_chrome
 
     try:
         imported = import_from_chrome()
+        # Verify before replacing, so a rejected session keeps the previous credentials.
+        asyncio.run(client.timeline(page=1, page_size=1, credentials=imported.credentials))
         save_credentials(imported.credentials)
-        asyncio.run(client.timeline(page=1, page_size=1))
     except OSError:
         print("Could not save the imported RunnerPoker session.", file=sys.stderr)
         raise SystemExit(1) from None

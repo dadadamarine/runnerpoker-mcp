@@ -20,9 +20,11 @@ class ChromeImport:
 
 
 def import_from_chrome(user_data_dir: Path | None = None) -> ChromeImport:
-    """Return the session of the most recently used profile that is signed in."""
+    """Return the session of the most recently used profile that is signed in.
+
+    A profile known to be signed out is skipped. A profile that cannot be read stops the
+    search, because an older profile behind it may hold a session the user replaced."""
     root = user_data_dir or chrome_user_data_dir()
-    unreadable = []
     for profile in profiles_by_recent_use(root):
         storage = root / profile / "Local Storage" / "leveldb"
         if not storage.is_dir():
@@ -30,14 +32,14 @@ def import_from_chrome(user_data_dir: Path | None = None) -> ChromeImport:
         try:
             credentials = read_session(leveldb.read_live_records(storage))
         except (leveldb.LevelDbError, OSError):
-            unreadable.append(profile)
-            continue
+            raise RunnerPokerError(
+                f"Could not read Chrome profile '{profile}'. Close Chrome and import again."
+            ) from None
         if credentials is not None:
             return ChromeImport(profile, credentials)
-    detail = f" Unreadable profiles: {', '.join(unreadable)}." if unreadable else ""
     raise RunnerPokerError(
         f"No RunnerPoker session found in Chrome. Log in at {LOGIN_URL} in Chrome, "
-        f"then import again.{detail}"
+        "then import again."
     )
 
 

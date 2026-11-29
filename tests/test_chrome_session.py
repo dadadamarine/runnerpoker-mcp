@@ -51,6 +51,15 @@ def test_corrupt_committed_log_record_fails_instead_of_reviving_older_values(use
         leveldb.read_live_records(log.parent)
 
 
+def test_corrupt_final_log_record_of_full_length_fails(user_data):
+    log = next((user_data / "Profile 1/Local Storage/leveldb").glob("*.log"))
+    data = bytearray(log.read_bytes())
+    data[-3] ^= 0xFF  # the last record (the deletion) is complete but damaged
+    log.write_bytes(bytes(data))
+    with pytest.raises(leveldb.LevelDbError, match="checksum"):
+        leveldb.read_live_records(log.parent)
+
+
 def test_corrupt_manifest_fails(user_data):
     directory = user_data / "Profile 1/Local Storage/leveldb"
     manifest = next(directory.glob("MANIFEST-*"))
@@ -114,10 +123,17 @@ def test_import_skips_signed_out_profiles_in_most_recent_order():
     assert imported.credentials == Credentials("fixture-token-newest", 42)
 
 
-def test_unreadable_profile_is_named_when_no_session_is_found(user_data):
+def test_unreadable_profile_is_named(user_data):
     directory = user_data / "Profile 1/Local Storage/leveldb"
     (directory / "CURRENT").write_text("garbage\n")
-    with pytest.raises(RunnerPokerError, match="Unreadable profiles: Profile 1"):
+    with pytest.raises(RunnerPokerError, match="Could not read Chrome profile 'Profile 1'"):
+        import_from_chrome(user_data)
+
+
+def test_unreadable_recent_profile_stops_before_an_older_signed_in_one(user_data):
+    directory = user_data / "Default/Local Storage/leveldb"
+    (directory / "CURRENT").write_text("garbage\n")
+    with pytest.raises(RunnerPokerError, match="Could not read Chrome profile 'Default'"):
         import_from_chrome(user_data)
 
 
@@ -171,8 +187,13 @@ def test_from_chrome_saves_verifies_and_never_prints_the_token(tmp_path, monkeyp
     assert "fixture-token" not in captured.out + captured.err
 
 
-def test_from_chrome_reports_a_rejected_session(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("RUNNERPOKER_AUTH_FILE", str(tmp_path / "credentials.json"))
+def test_from_chrome_reports_a_rejected_session_and_keeps_saved_credentials(
+    tmp_path, monkeypatch, capsys
+):
+    target = tmp_path / "credentials.json"
+    saved = '{"accessToken": "previous-token", "userSeq": 7}'
+    target.write_text(saved)
+    monkeypatch.setenv("RUNNERPOKER_AUTH_FILE", str(target))
     monkeypatch.setattr(chrome_session, "chrome_user_data_dir", lambda: FIXTURE)
     monkeypatch.setattr("sys.argv", ["runnerpoker-auth", "--from-chrome"])
     original = httpx.AsyncClient
@@ -189,3 +210,4 @@ def test_from_chrome_reports_a_rejected_session(tmp_path, monkeypatch, capsys):
 
     assert excinfo.value.code == 1
     assert LOGIN_URL in capsys.readouterr().err
+    assert target.read_text() == saved

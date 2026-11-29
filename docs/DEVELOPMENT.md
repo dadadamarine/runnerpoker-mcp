@@ -48,14 +48,16 @@ macOS(`~/Library/Application Support/Google/Chrome`)와 Windows
 1. `Local State`의 `profile.last_used` 프로필부터 `active_time` 최신순으로 확인합니다.
 2. 각 프로필의 `Local Storage/leveldb`에서 `https://craft.runnerpoker.com` origin의
    `accessToken`과 `auth-storage`의 `state.user.userSeq`를 읽습니다. 값이 둘 다 있는
-   첫 프로필을 사용합니다.
+   첫 프로필을 사용합니다. 로그아웃된 프로필은 건너뛰지만, 읽지 못한 프로필을 만나면
+   그 뒤의 오래된 프로필로 넘어가지 않고 실패합니다.
 3. LevelDB는 `CURRENT`와 `MANIFEST`가 가리키는 현재 테이블과 로그만 읽고, 키마다 sequence가
    가장 큰 기록으로 현재 값을 정합니다. 삭제 기록이 가장 크면 값이 없습니다. 압축으로 이미
-   빠진 옛 테이블 파일이 디렉터리에 남아 있어도 읽지 않습니다. 쓰는 중에 잘린 로그 기록은
-   버립니다. 구현은 `src/runnerpoker_mcp/leveldb.py`이며 외부 의존성이 없습니다.
+   빠진 옛 테이블 파일이 디렉터리에 남아 있어도 읽지 않습니다. 파일이 기록 도중에 끝난
+   마지막 로그 기록만 버리고, 체크섬이 맞지 않는 기록은 건너뛰지 않고 실패합니다. 구현은 `src/runnerpoker_mcp/leveldb.py`이며 외부 의존성이 없습니다.
 4. 파일을 메모리로만 읽습니다. 사본·중간 파일을 만들지 않고 `LOCK`을 건드리지 않으므로
    Chrome이 실행 중이어도 됩니다.
-5. 저장한 뒤 `timeline(page=1, page_size=1)` 요청으로 원격 인증을 확인합니다.
+5. 가져온 값으로 `timeline(page=1, page_size=1)`을 요청해 원격 인증을 확인한 뒤에 저장합니다.
+   거부되면 기존 인증 파일은 그대로 둡니다.
 
 로그인된 프로필이 없으면 Craft에 로그인하라는 안내와 함께 실패합니다. 원격 확인이
 거부되면(세션 만료) 브라우저에서 다시 로그인한 뒤 같은 명령을 실행합니다. 토큰은

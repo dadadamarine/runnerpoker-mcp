@@ -4,7 +4,7 @@
 
 - 사용자가 본인 브라우저의 인증 연결·갱신을 요청하면 `uv run runnerpoker-auth --from-chrome`을
   실행합니다. Chrome에 로그인된 프로필 중 가장 최근에 쓴 프로필의 `accessToken`과
-  `auth-storage.state.user.userSeq`를 읽어 저장하고, 타임라인 1건 조회로 원격 인증을 확인합니다.
+  `auth-storage.state.user.userSeq`를 읽고, 타임라인 1건 조회로 원격 인증을 확인한 뒤 저장합니다.
 - 인증 토큰을 채팅으로 요청하거나 콘솔·로그·명령행 인자에 출력하지 않습니다.
 - 해당 사이트 origin의 필요한 값만 읽고 브라우저 원본 저장소는 변경하지 않습니다.
   기본 인증 파일은 저장소 밖의 `~/.config/runnerpoker-mcp/credentials.json`이며
