@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import shutil
 import stat
 from pathlib import Path
@@ -135,6 +136,26 @@ def test_unreadable_recent_profile_stops_before_an_older_signed_in_one(user_data
     (directory / "CURRENT").write_text("garbage\n")
     with pytest.raises(RunnerPokerError, match="Could not read Chrome profile 'Default'"):
         import_from_chrome(user_data)
+
+
+@pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="needs POSIX permissions")
+def test_inaccessible_recent_profile_stops_instead_of_looking_absent(user_data):
+    storage_root = user_data / "Default/Local Storage"
+    storage_root.chmod(0)
+    try:
+        with pytest.raises(RunnerPokerError, match="Could not read Chrome profile 'Default'"):
+            import_from_chrome(user_data)
+    finally:
+        storage_root.chmod(0o700)
+
+
+def test_malformed_utf16_value_is_a_safe_error():
+    records = {
+        chrome_session.local_storage_key("accessToken"): b"\x00abc",  # odd UTF-16 length
+        chrome_session.local_storage_key("auth-storage"): b'\x01{"state":{"user":{"userSeq":42}}}',
+    }
+    with pytest.raises(RunnerPokerError, match="unknown encoding"):
+        chrome_session.read_session(records)
 
 
 def test_other_platforms_are_reported(monkeypatch):

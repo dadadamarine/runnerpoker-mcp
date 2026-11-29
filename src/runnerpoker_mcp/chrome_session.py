@@ -27,8 +27,14 @@ def import_from_chrome(user_data_dir: Path | None = None) -> ChromeImport:
     root = user_data_dir or chrome_user_data_dir()
     for profile in profiles_by_recent_use(root):
         storage = root / profile / "Local Storage" / "leveldb"
-        if not storage.is_dir():
-            continue
+        try:
+            storage.stat()  # unlike is_dir(), a permission error is not mistaken for absence
+        except FileNotFoundError:
+            continue  # the profile never opened a site with Local Storage
+        except OSError:
+            raise RunnerPokerError(
+                f"Could not read Chrome profile '{profile}'. Close Chrome and import again."
+            ) from None
         try:
             credentials = read_session(leveldb.read_live_records(storage))
         except (leveldb.LevelDbError, OSError):
@@ -85,8 +91,11 @@ def local_storage_key(name: str) -> bytes:
 
 
 def decode_value(value: bytes) -> str:
-    if value[:1] == bytes([LATIN1_PREFIX]):
-        return value[1:].decode("latin-1")
-    if value[:1] == bytes([UTF16_PREFIX]):
-        return value[1:].decode("utf-16-le")
+    try:
+        if value[:1] == bytes([LATIN1_PREFIX]):
+            return value[1:].decode("latin-1")
+        if value[:1] == bytes([UTF16_PREFIX]):
+            return value[1:].decode("utf-16-le")
+    except UnicodeDecodeError:
+        pass
     raise RunnerPokerError("Chrome Local Storage value has an unknown encoding.")
