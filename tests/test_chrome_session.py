@@ -61,6 +61,14 @@ def test_corrupt_final_log_record_of_full_length_fails(user_data):
         leveldb.read_live_records(log.parent)
 
 
+def test_truncated_manifest_fails_instead_of_using_partial_file_list(user_data):
+    directory = user_data / "Profile 1/Local Storage/leveldb"
+    manifest = next(directory.glob("MANIFEST-*"))
+    manifest.write_bytes(manifest.read_bytes()[:-3])
+    with pytest.raises(leveldb.LevelDbError, match="MANIFEST"):
+        leveldb.read_live_records(directory)
+
+
 def test_corrupt_manifest_fails(user_data):
     directory = user_data / "Profile 1/Local Storage/leveldb"
     manifest = next(directory.glob("MANIFEST-*"))

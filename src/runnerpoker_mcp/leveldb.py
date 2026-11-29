@@ -28,6 +28,10 @@ class LevelDbError(Exception):
     """The directory is not a LevelDB this reader understands, or it is corrupt."""
 
 
+class TornWriteError(LevelDbError):
+    """A file ended inside a record, as when it is read while LevelDB appends to it."""
+
+
 @dataclass(frozen=True)
 class Record:
     sequence: int
@@ -43,6 +47,9 @@ def read_live_records(directory: Path) -> dict[bytes, bytes]:
             # A compaction replaced files while we read; the next MANIFEST names the new set.
             if attempt == SNAPSHOT_ATTEMPTS - 1:
                 raise LevelDbError("LevelDB files kept changing while being read.") from None
+        except TornWriteError:
+            if attempt == SNAPSHOT_ATTEMPTS - 1:
+                raise
     raise AssertionError("unreachable")
 
 
@@ -88,7 +95,12 @@ class LiveFiles:
 def read_manifest(data: bytes) -> LiveFiles:
     tables: set[int] = set()
     log_number = previous_log_number = 0
-    for edit in read_log_payloads(data):
+    try:
+        edits = read_log_payloads(data, tolerate_torn_tail=False)
+    except TornWriteError:
+        # An incomplete file list could leave out a table that holds the newest value.
+        raise TornWriteError("MANIFEST ends inside a record.") from None
+    for edit in edits:
         position = 0
         while position < len(edit):
             tag, position = read_varint(edit, position)
@@ -123,7 +135,7 @@ def read_manifest(data: bytes) -> LiveFiles:
 
 def read_log_records(data: bytes) -> dict[bytes, Record]:
     records: dict[bytes, Record] = {}
-    for batch in read_log_payloads(data):
+    for batch in read_log_payloads(data, tolerate_torn_tail=True):
         if len(batch) < 12:
             raise LevelDbError("Write batch header is truncated.")
         sequence = int.from_bytes(batch[:8], "little")
@@ -142,9 +154,10 @@ def read_log_records(data: bytes) -> dict[bytes, Record]:
     return records
 
 
-def read_log_payloads(data: bytes) -> list[bytes]:
-    """Reassemble log records. Only a final record the file ends inside is dropped; any
-    other damage fails, because skipping a record could surface an older token."""
+def read_log_payloads(data: bytes, *, tolerate_torn_tail: bool) -> list[bytes]:
+    """Reassemble log records. A final record the file ends inside is dropped when
+    tolerate_torn_tail allows it, else raises TornWriteError; any other damage fails,
+    because skipping a record could surface an older token."""
     payloads: list[bytes] = []
     pending: bytearray | None = None
     position = 0
@@ -181,6 +194,10 @@ def read_log_payloads(data: bytes) -> list[bytes]:
             pending = None
         else:
             raise LevelDbError("Log record fragments are out of order.")
+    # Whatever is left — a record or header cut short, or an unfinished FIRST — is torn.
+    is_torn = pending is not None or any(data[position:])
+    if is_torn and not tolerate_torn_tail:
+        raise TornWriteError("File ends inside a record.")
     return payloads
 
 
