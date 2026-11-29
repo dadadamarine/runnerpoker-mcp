@@ -101,16 +101,17 @@ uv sync --frozen --python 3.11
 
 먼저 Chrome에서 [Craft 타임라인](https://craft.runnerpoker.com/ko/timeline)에 로그인합니다.
 
-**로컬 파일에 접근할 수 있는 AI 에이전트가 있다면** 다음 문장을 요청할 수 있습니다.
+설치 폴더에서 다음 명령을 실행합니다. Chrome에 로그인된 프로필에서 연결 정보를 읽어
+저장하고, 타임라인 1건을 조회해 연결을 확인합니다. Chrome을 닫지 않아도 됩니다.
 
-> 본인 러너크래프트 계정을 이 컴퓨터의 RunnerPoker MCP에 연결해줘.
-> 설치 폴더 docs/DEVELOPMENT.md의 로컬 Chrome 인증 추출 절차로 해당 사이트의 accessToken과 userSeq만 읽고,
-> 토큰을 콘솔·채팅·로그에 출력하지 말고 로컬 인증 파일에 저장해줘.
-> 저장 후 auth_status와 실제 타임라인 조회를 모두 확인해줘.
+```bash
+uv run --frozen runnerpoker-auth --from-chrome
+```
 
-자동 추출 명령이 내장된 것은 아닙니다. 에이전트에 로컬 파일 접근 기능이 없거나
-현재 저장 형식을 읽지 못하면 아래 수동 방법을 사용합니다. 브라우저에 로그인되지
-않았거나 세션이 만료됐으면 먼저 본인이 다시 로그인해야 합니다.
+`RunnerPoker session imported from Chrome profile '...' and verified (mode 0600).`이 나오면
+연결됐습니다. 지원하는 운영체제는 macOS와 Windows입니다. 로그인된 프로필을 찾지 못하거나
+세션이 만료됐다는 안내가 나오면 Chrome에서 다시 로그인한 뒤 같은 명령을 실행합니다.
+다른 브라우저를 쓰거나 가져오기가 계속 실패하면 아래 수동 방법을 사용합니다.
 
 <details>
 <summary>직접 연결하기: Chrome 화면에서 값 확인 → 터미널에 비공개 입력</summary>
