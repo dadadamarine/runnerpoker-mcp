@@ -1,5 +1,7 @@
 """Read credentials locally; never expose them as MCP arguments or results."""
 
+import argparse
+import asyncio
 import json
 import os
 import re
@@ -50,21 +52,18 @@ class Credentials:
 
 
 def main() -> None:
-    """Accept {accessToken, userSeq} on stdin and atomically save a private file."""
+    """Save {accessToken, userSeq} from stdin, or with --from-chrome from Chrome's storage."""
+    parser = argparse.ArgumentParser(prog="runnerpoker-auth", description=main.__doc__)
+    parser.add_argument(
+        "--from-chrome",
+        action="store_true",
+        help="read the session of a Chrome profile signed in to craft.runnerpoker.com",
+    )
+    if parser.parse_args().from_chrome:
+        import_chrome_session()
+        return
     try:
-        credentials = Credentials.parse(json.load(sys.stdin))
-        target = credential_path()
-        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        fd, temporary = tempfile.mkstemp(dir=target.parent, prefix=".credentials-")
-        try:
-            with os.fdopen(fd, "w") as stream:
-                json.dump(
-                    {"accessToken": credentials.access_token, "userSeq": credentials.user_seq},
-                    stream,
-                )
-            os.replace(temporary, target)
-        finally:
-            Path(temporary).unlink(missing_ok=True)
+        save_credentials(Credentials.parse(json.load(sys.stdin)))
     except (ValueError, OSError, RunnerPokerError):
         print(
             "Could not save credentials: expected accessToken and positive integer userSeq.",
@@ -72,3 +71,42 @@ def main() -> None:
         )
         raise SystemExit(1) from None
     print("RunnerPoker credentials saved (mode 0600).", file=sys.stderr)
+
+
+def import_chrome_session() -> None:
+    """Confirm RunnerPoker accepts the Chrome session with one small read, then save it."""
+    from . import client
+    from .chrome_session import import_from_chrome
+
+    try:
+        imported = import_from_chrome()
+        # Verify before replacing, so a rejected session keeps the previous credentials.
+        asyncio.run(client.timeline(page=1, page_size=1, credentials=imported.credentials))
+        save_credentials(imported.credentials)
+    except OSError:
+        print("Could not save the imported RunnerPoker session.", file=sys.stderr)
+        raise SystemExit(1) from None
+    except RunnerPokerError as error:
+        print(f"Could not import the RunnerPoker session: {error}", file=sys.stderr)
+        raise SystemExit(1) from None
+    print(
+        f"RunnerPoker session imported from Chrome profile '{imported.profile}' "
+        "and verified (mode 0600).",
+        file=sys.stderr,
+    )
+
+
+def save_credentials(credentials: Credentials) -> None:
+    """Atomically replace the private credential file."""
+    target = credential_path()
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(dir=target.parent, prefix=".credentials-")
+    try:
+        with os.fdopen(fd, "w") as stream:
+            json.dump(
+                {"accessToken": credentials.access_token, "userSeq": credentials.user_seq},
+                stream,
+            )
+        os.replace(temporary, target)
+    finally:
+        Path(temporary).unlink(missing_ok=True)

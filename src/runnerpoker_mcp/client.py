@@ -52,8 +52,11 @@ def timeline_params(
     return params
 
 
-async def get_json(path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-    credentials = Credentials.load()  # Reload on every request so rotation needs no restart.
+async def get_json(
+    path: str, params: dict[str, Any] | None = None, credentials: Credentials | None = None
+) -> dict[str, Any]:
+    # Reload on every request so rotation needs no restart; callers may pass unsaved ones.
+    credentials = credentials or Credentials.load()
     headers = {
         "Authorization": f"Bearer {credentials.access_token}",
         "X-User-Seq": str(credentials.user_seq),
@@ -91,9 +94,10 @@ async def timeline(
     end_date: str | None = None,
     page: int = 1,
     page_size: int = 10,
+    credentials: Credentials | None = None,
 ) -> dict[str, Any]:
     params = timeline_params(period, start_date, end_date, page, page_size)
-    return await get_json("/api/v1/craft/timeline", params)
+    return await get_json("/api/v1/craft/timeline", params, credentials)
 
 
 async def timeline_day(day: str) -> dict[str, Any]:

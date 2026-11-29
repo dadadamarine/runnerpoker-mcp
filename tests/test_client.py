@@ -174,6 +174,7 @@ def test_auth_save_is_private_and_does_not_print_token(tmp_path, monkeypatch, ca
 
     target = tmp_path / "auth" / "credentials.json"
     monkeypatch.setenv("RUNNERPOKER_AUTH_FILE", str(target))
+    monkeypatch.setattr("sys.argv", ["runnerpoker-auth"])
     monkeypatch.setattr("sys.stdin", io.StringIO('{"accessToken":"secret","userSeq":42}'))
     save_auth()
     assert stat.S_IMODE(target.stat().st_mode) == 0o600
