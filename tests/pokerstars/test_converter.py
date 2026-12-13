@@ -119,8 +119,8 @@ def test_all_in_marks_short_stack_and_returns_uncalled_bet_before_the_summary():
 
 def test_unknown_action_is_rejected_instead_of_guessed():
     record = deepcopy(HAND)
-    record["streets"][1]["actions"][0]["action"] = "Straddle"
-    with pytest.raises(ConversionError, match="Unknown action"):
+    record["streets"][1]["actions"][0]["action"] = "NotACraftAction"
+    with pytest.raises(ConversionError, match="Unknown action 'NotACraftAction'"):
         to_pokerstars(record, HERO_ID)
 
 
@@ -170,6 +170,7 @@ GOLDEN_HANDS = {
     "2988134": "everyone folds to the big blind; blinds only",
     "2988238": "river all-in fold; uncalled bet is already out of Craft's pot",
     "2980455": "PlayableBlind plus an Allin flop bet and call",
+    "5140539": "UTG straddle after a PlayableBlind; the small blind raises over the straddle",
 }
 
 
@@ -192,6 +193,13 @@ def test_playable_blind_is_posted_as_a_big_blind_and_checks_its_option():
     assert "sy: posts big blind 10000000" in lines
     assert lines.index("sy: posts big blind 10000000") < lines.index("*** HOLE CARDS ***")
     assert "sy: checks" in lines[lines.index("*** HOLE CARDS ***") :]
+
+
+def test_straddle_is_posted_before_the_hole_cards_and_raises_count_from_it():
+    lines = to_pokerstars(json.loads(load_fixture("hand_5140539.json")), HERO_ID).splitlines()
+    assert lines.index("말랑: posts straddle 40000") < lines.index("*** HOLE CARDS ***")
+    assert "홍숭이: raises 40000 to 80000" in lines
+    assert "말랑: calls 40000" in lines
 
 
 def test_unmatched_bet_still_inside_the_pot_is_trimmed_from_the_winner():

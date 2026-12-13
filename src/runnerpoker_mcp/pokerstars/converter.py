@@ -14,7 +14,7 @@ from .validation import validate_cards
 
 STREET_BOARD_SIZES = (("Flop", 3), ("Turn", 4), ("River", 5))
 CET_OFFSET = timedelta(hours=1)
-BLIND_ACTIONS = {"SmallBlind", "BigBlind", "PlayableBlind"}
+BLIND_ACTIONS = {"SmallBlind", "BigBlind", "PlayableBlind", "Straddle"}
 KNOWN_ACTIONS = {"Fold", "Check", "Call", "Bet", "Raise", "AllIn", "Allin", *BLIND_ACTIONS}
 SEAT_ROLES = {"BTN": " (button)", "SB": " (small blind)", "BB": " (big blind)"}
 
@@ -96,6 +96,8 @@ class Renderer:
             return f"{name}: posts small blind {self.amount(added)}", max(street_max, total)
         if kind in ("BigBlind", "PlayableBlind"):
             return f"{name}: posts big blind {self.amount(added)}", max(street_max, total)
+        if kind == "Straddle":
+            return f"{name}: posts straddle {self.amount(added)}", max(street_max, total)
         if kind in ("Fold", "Check"):
             return f"{name}: {kind.lower()}s", street_max
         if total <= street_max and kind != "Bet":
